@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/io"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config/configparser"
 )
 
 func writeConfig(t *testing.T, content string) string {
@@ -21,7 +21,7 @@ func writeConfig(t *testing.T, content string) string {
 func TestValidateConfig_ValidPrefix_ReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	configFileAbs := writeConfig(t, io.ConfigPrefix+"/home/user/project")
+	configFileAbs := writeConfig(t, configparser.ConfigPrefix+"/home/user/project")
 
 	if err := ValidateConfig(configFileAbs); err != nil {
 		t.Errorf("expected nil, got %v", err)
@@ -31,7 +31,7 @@ func TestValidateConfig_ValidPrefix_ReturnsNil(t *testing.T) {
 func TestValidateConfig_PrefixOnly_ReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	configFileAbs := writeConfig(t, io.ConfigPrefix)
+	configFileAbs := writeConfig(t, configparser.ConfigPrefix)
 
 	if err := ValidateConfig(configFileAbs); err != nil {
 		t.Errorf("expected nil, got %v", err)

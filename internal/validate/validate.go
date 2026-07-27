@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/io"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config/configparser"
 )
 
 func ValidateConfig(configFileAbs string) error {
@@ -18,12 +18,12 @@ func ValidateConfig(configFileAbs string) error {
 
 	var errs []error
 
-	buf := make([]byte, len(io.ConfigPrefix))
+	buf := make([]byte, len(configparser.ConfigPrefix))
 	if _, err := f.ReadAt(buf, 0); err != nil {
-		errs = append(errs, fmt.Errorf("failed to get first %d bytes:%w", len(io.ConfigPrefix), err))
+		errs = append(errs, fmt.Errorf("failed to get first %d bytes:%w", len(configparser.ConfigPrefix), err))
 	}
-	if string(buf) != io.ConfigPrefix {
-		errs = append(errs, fmt.Errorf("config prefix must be %s, you need to initialize config file with 'tmux-sessionizer init'", io.ConfigPrefix))
+	if string(buf) != configparser.ConfigPrefix {
+		errs = append(errs, fmt.Errorf("config prefix must be %s, you need to initialize config file with 'tmux-sessionizer init'", configparser.ConfigPrefix))
 	}
 
 	return errors.Join(errs...)
