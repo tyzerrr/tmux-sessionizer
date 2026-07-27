@@ -1,9 +1,9 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
 	"runtime/debug"
 
@@ -35,7 +35,8 @@ func main() {
 		return
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	slog.SetDefault(logger)
-	os.Exit(cmd.Core())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	os.Exit(cmd.Core(ctx))
 }
