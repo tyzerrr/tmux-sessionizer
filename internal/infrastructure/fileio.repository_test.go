@@ -1,15 +1,24 @@
-package io
+package infrastructure
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"github.com/google/go-cmp/cmp"
 )
 
-func TestFilePathResolver_ExpandTildeAsHomeDir(t *testing.T) {
+func setupHomeEnv() {
+	os.Setenv("HOME", "/tmp/tmuxsessionizer")
+}
+
+func TestFileIORepository_ExpandTildeAsHomeDir(t *testing.T) {
+	setupHomeEnv()
 	t.Parallel()
+
+	fr := &FileIORepository{}
 
 	tests := []struct {
 		name    string
@@ -30,14 +39,13 @@ func TestFilePathResolver_ExpandTildeAsHomeDir(t *testing.T) {
 			wantErr: nil,
 		},
 	}
+
 	for _, tt := range tests {
-		setupHomeEnv()
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			ctx := t.Context()
 
-			fl := NewFiler()
-
-			got, err := fl.ExpandTildeAsHomeDir(tt.path)
+			got, err := fr.ExpandTildeAsHomeDir(ctx, &params.ExpandTildeAsHomeDirParams{Path: tt.path})
 			if !errors.Is(tt.wantErr, err) {
 				t.Errorf("ExpandTildeAsHomeDir() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -50,22 +58,24 @@ func TestFilePathResolver_ExpandTildeAsHomeDir(t *testing.T) {
 	}
 }
 
-func TestFiler_Exists_ReturnsNilForExistingDirectory(t *testing.T) {
+func TestFileIORepository_Exists_ReturnsNilForExistingDirectory(t *testing.T) {
 	t.Parallel()
 
-	fl := NewFiler()
+	fr := &FileIORepository{}
+	ctx := t.Context()
 
-	if err := fl.Exists(t.TempDir()); err != nil {
+	if err := fr.Exists(ctx, &params.ExistsParams{Path: t.TempDir()}); err != nil {
 		t.Errorf("expected nil for existing directory, got %v", err)
 	}
 }
 
-func TestFiler_Exists_ReturnsErrorForMissingPath(t *testing.T) {
+func TestFileIORepository_Exists_ReturnsErrorForMissingPath(t *testing.T) {
 	t.Parallel()
 
-	fl := NewFiler()
+	fr := &FileIORepository{}
+	ctx := t.Context()
 
-	if err := fl.Exists(filepath.Join(t.TempDir(), "missing")); err == nil {
+	if err := fr.Exists(ctx, &params.ExistsParams{Path: filepath.Join(t.TempDir(), "missing")}); err == nil {
 		t.Error("expected error for missing path, got nil")
 	}
 }

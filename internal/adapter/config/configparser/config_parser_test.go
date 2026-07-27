@@ -1,10 +1,14 @@
-package io
+package configparser
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"testing"
 
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/infrastructure"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	"github.com/google/go-cmp/cmp"
 )
@@ -41,7 +45,7 @@ func Test_ConfigParser_parse(t *testing.T) {
 	tests := []struct {
 		name        string
 		projectList []string
-		want        *Config
+		want        *config.Config
 		wantErr     error
 	}{
 		{
@@ -49,7 +53,7 @@ func Test_ConfigParser_parse(t *testing.T) {
 			projectList: []string{
 				"~/projects/",
 			},
-			want: &Config{
+			want: &config.Config{
 				Registered: []types.String{
 					types.NewString("/tmp/tmuxsessionizer/projects"),
 				},
@@ -67,7 +71,7 @@ func Test_ConfigParser_parse(t *testing.T) {
 				"",
 				"~/projects",
 			},
-			want: &Config{
+			want: &config.Config{
 				Registered: []types.String{
 					types.NewString("/tmp/tmuxsessionizer/personal"),
 					types.NewString("/tmp/tmuxsessionizer/projects"),
@@ -86,7 +90,7 @@ func Test_ConfigParser_parse(t *testing.T) {
 				"~/ghost",
 				"~/projects",
 			},
-			want: &Config{
+			want: &config.Config{
 				Registered: []types.String{
 					types.NewString("/tmp/tmuxsessionizer/ghost"),
 					types.NewString("/tmp/tmuxsessionizer/projects"),
@@ -103,9 +107,10 @@ func Test_ConfigParser_parse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-
-			cp := NewConfigParser()
-			got, err := cp.parse(tt.projectList, NewFiler())
+			fileIORepository := infrastructure.NewFileIORepository()
+			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+			cp := NewConfigParser(fileIORepository, config.NewEnv(logger, new(map[string]string)))
+			got, err := cp.parse(context.Background(), tt.projectList)
 
 			opts := []cmp.Option{
 				cmp.Comparer(func(a, b types.String) bool {

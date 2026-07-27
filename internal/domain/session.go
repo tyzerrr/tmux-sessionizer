@@ -1,4 +1,4 @@
-package session
+package domain
 
 import "github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 

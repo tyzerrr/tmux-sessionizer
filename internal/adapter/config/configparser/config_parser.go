@@ -1,40 +1,39 @@
-package io
+package configparser
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 )
 
 const (
 	ConfigPrefix = "default="
 )
 
-type Config struct {
-	// Registered holds the normalized root directories listed in the config
-	// file, while Projects holds their immediate subdirectories. Duplicate
-	// registration must be checked against Registered, not Projects.
-	Registered []types.String
-	Projects   []types.String
+type ConfigParser struct {
+	fileIORepository interfaces.FileIORepository
+	env              config.Env
 }
 
-func newConfig() *Config {
-	return &Config{
-		Registered: []types.String{},
-		Projects:   []types.String{},
+func NewConfigParser(fileIORepository interfaces.FileIORepository, env config.Env) *ConfigParser {
+	return &ConfigParser{
+		fileIORepository: fileIORepository,
+		env:              env,
 	}
 }
 
-type ConfigParser struct{}
-
-func NewConfigParser() *ConfigParser {
-	return &ConfigParser{}
-}
-
-func (c *ConfigParser) ReadConfig(filer *Filer, configFileAbs string) (*Config, error) {
+func (c *ConfigParser) ReadConfig(ctx context.Context, configFileEnvKey string) (*config.Config, error) {
+	configFileAbs, err := c.env.Get(configFileEnvKey)
+	if err != nil {
+		return nil, err
+	}
 	f, err := os.Open(configFileAbs)
 	if err != nil {
 		return nil, err
@@ -58,11 +57,11 @@ func (c *ConfigParser) ReadConfig(filer *Filer, configFileAbs string) (*Config, 
 		return nil, err
 	}
 
-	return c.parse(projectList, filer)
+	return c.parse(ctx, projectList)
 }
 
-func (c *ConfigParser) parse(projectList []string, filer *Filer) (*Config, error) {
-	config := newConfig()
+func (c *ConfigParser) parse(ctx context.Context, projectList []string) (*config.Config, error) {
+	config := config.NewConfig()
 
 	for _, p := range projectList {
 		tp := strings.TrimSpace(p)
@@ -70,7 +69,7 @@ func (c *ConfigParser) parse(projectList []string, filer *Filer) (*Config, error
 			continue
 		}
 
-		tp, err := filer.ExpandTildeAsHomeDir(tp)
+		tp, err := c.fileIORepository.ExpandTildeAsHomeDir(ctx, &params.ExpandTildeAsHomeDirParams{Path: tp})
 		if err != nil {
 			return nil, err
 		}
@@ -84,7 +83,7 @@ func (c *ConfigParser) parse(projectList []string, filer *Filer) (*Config, error
 		// the config file, so re-registering it would duplicate the line.
 		config.Registered = append(config.Registered, types.NewString(absPath))
 
-		if err := filer.Exists(absPath); err != nil {
+		if err := c.fileIORepository.Exists(ctx, &params.ExistsParams{Path: absPath}); err != nil {
 			// NOTE: registered directory might be deleted, we need to skip in this case.
 			continue
 		}
@@ -99,16 +98,16 @@ func (c *ConfigParser) parse(projectList []string, filer *Filer) (*Config, error
 				continue
 			}
 			path := filepath.Join(absPath, e.Name())
-			if err := filer.Exists(path); err != nil {
+			if err := c.fileIORepository.Exists(ctx, &params.ExistsParams{Path: path}); err != nil {
 				return nil, err
 			}
-			c.createProjects(config, path)
+			c.createProjects(ctx, config, path)
 		}
 	}
 
 	return config, nil
 }
 
-func (c *ConfigParser) createProjects(config *Config, path string) {
+func (c *ConfigParser) createProjects(_ context.Context, config *config.Config, path string) {
 	config.Projects = append(config.Projects, types.NewString(path))
 }

@@ -6,36 +6,26 @@ import (
 	"strings"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/command"
-	iohelper "github.com/TlexCypher/my-tmux-sessionizer/internal/io"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/session"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/tmux"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
+	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"golang.org/x/sync/errgroup"
 )
 
-type ISessionHandler interface {
-	NewSession(ctx context.Context) error
-	GrabExistingSession(ctx context.Context) error
-	DeleteSessions(ctx context.Context) error
-}
-
 type SessionHandler struct {
-	config  *iohelper.Config
-	manager *session.SessionManager
-	tmux    *tmux.Tmux
+	container interfaces.Container
 }
 
-func NewSessionHandler(config *iohelper.Config, manager *session.SessionManager, tmux *tmux.Tmux) ISessionHandler {
+func NewSessionHandler(ctx context.Context, container interfaces.Container) interfaces.SessionHandler {
 	return &SessionHandler{
-		config:  config,
-		manager: manager,
-		tmux:    tmux,
+		container: container,
 	}
 }
 
 func (sh *SessionHandler) NewSession(ctx context.Context) error {
 	/*build fzf input and build hashmap to retrieve filepath from entry's name.*/
 	fzfCmd := command.NewFzfCommand(ctx)
-	for _, project := range sh.config.Projects {
+	for _, project := range sh.container.Config().Projects {
 		fzfCmd.InBuf().WriteString(project.Value() + "\n")
 	}
 
@@ -44,29 +34,35 @@ func (sh *SessionHandler) NewSession(ctx context.Context) error {
 	}
 
 	rawPath := fzfCmd.OutBuf().String()
-	session, err := sh.manager.GetSession(rawPath)
+	session, err := sh.container.SessionRepository().Get(ctx, &params.GetSessionParams{RawPath: rawPath})
 	// NOTE: if session is not found, create a new one.
 	if err != nil {
-		session := sh.manager.CreateSession(
-			rawPath,
-			rawPath,
+		session, err := sh.container.SessionRepository().Create(
+			ctx,
+			&params.CreateSessionParams{
+				RawPath:        rawPath,
+				RawSessionName: rawPath,
+			},
 		)
-		if sh.tmux.IsInSession() {
-			return sh.tmux.SwitchToNewClient(ctx, session)
+		if err != nil {
+			return err
+		}
+		if sh.container.TmuxRepository().IsInSession(ctx, &params.IsInSessionParams{}) {
+			return sh.container.TmuxRepository().SwitchToNewClient(ctx, &params.SwitchToNewClientParams{SwitchTo: session})
 		} else {
-			return sh.tmux.CreateAndAttach(ctx, session)
+			return sh.container.TmuxRepository().CreateAndAttach(ctx, &params.CreateAndAttachParams{Session: session})
 		}
 	}
 
-	if sh.tmux.IsInSession() {
-		return sh.tmux.SwitchClient(ctx, session)
+	if sh.container.TmuxRepository().IsInSession(ctx, &params.IsInSessionParams{}) {
+		return sh.container.TmuxRepository().SwitchClient(ctx, &params.SwitchClientParams{SwitchTo: session})
 	} else {
-		return sh.tmux.Attach(ctx, session)
+		return sh.container.TmuxRepository().Attach(ctx, &params.AttachParams{Session: session})
 	}
 }
 
 func (sh *SessionHandler) GrabExistingSession(ctx context.Context) error {
-	sessions := sh.manager.ListSessions()
+	sessions := sh.container.SessionRepository().List(ctx, &params.ListSessionsParams{})
 	fzfCmd := command.NewFzfCommand(ctx)
 
 	for _, session := range sessions {
@@ -79,20 +75,20 @@ func (sh *SessionHandler) GrabExistingSession(ctx context.Context) error {
 
 	grabbed := fzfCmd.OutBuf().String()
 
-	session, err := sh.manager.GetSession(grabbed)
+	session, err := sh.container.SessionRepository().Get(ctx, &params.GetSessionParams{RawPath: grabbed})
 	if err != nil {
 		return err
 	}
 
-	if sh.tmux.IsInSession() {
-		return sh.tmux.SwitchClient(ctx, session)
+	if sh.container.TmuxRepository().IsInSession(ctx, &params.IsInSessionParams{}) {
+		return sh.container.TmuxRepository().SwitchClient(ctx, &params.SwitchClientParams{SwitchTo: session})
 	}
 
-	return sh.tmux.Attach(ctx, session)
+	return sh.container.TmuxRepository().Attach(ctx, &params.AttachParams{Session: session})
 }
 
 func (sh *SessionHandler) DeleteSessions(ctx context.Context) error {
-	sessions := sh.manager.ListSessions()
+	sessions := sh.container.SessionRepository().List(ctx, &params.ListSessionsParams{})
 	fzfCmd := command.NewFzfCommand(ctx, "-m")
 
 	for _, session := range sessions {
@@ -106,17 +102,19 @@ func (sh *SessionHandler) DeleteSessions(ctx context.Context) error {
 	deletes := fzfCmd.OutBuf().String()
 	// split all with "\n"
 	ds := strings.Split(strings.TrimSuffix(deletes, "\n"), "\n")
-	filtered := sh.manager.FilterSessions(ds)
-	if err := sh.manager.DeleteSessions(ds); err != nil {
-		return err
-	}
+	filtered := sh.container.SessionRepository().Filter(ctx, &params.FilterSessionsParams{RawPaths: ds})
+	return deleteTmuxSessions(ctx, filtered, sh.container.TmuxRepository().Delete)
+}
+
+func deleteTmuxSessions(
+	ctx context.Context,
+	sessions []*domain.Session,
+	deleteSession func(context.Context, *params.DeleteParams) error,
+) error {
 	eg := new(errgroup.Group)
-	for _, f := range filtered {
+	for _, session := range sessions {
 		eg.Go(func() error {
-			if err := sh.tmux.Delete(ctx, f); err != nil {
-				return err
-			}
-			return nil
+			return deleteSession(ctx, &params.DeleteParams{Session: session})
 		})
 	}
 	return eg.Wait()

@@ -4,16 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/handler"
-	iohelper "github.com/TlexCypher/my-tmux-sessionizer/internal/io"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/session"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/tmux"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config/configparser"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/infrastructure"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/infrastructure/di"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/validate"
 	"github.com/urfave/cli/v3"
 )
@@ -24,7 +28,8 @@ const (
 )
 
 const (
-	configFile = "~/.tmux-sessionizer"
+	configFile       = "~/.tmux-sessionizer"
+	configFileEnvKey = "__TMUX_SESSIONIZER_CONFIG_FILE__"
 )
 
 const (
@@ -36,10 +41,7 @@ var (
 	ErrNoSuchCmd = errors.New("no such command")
 )
 
-func Core() int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-
+func Core(ctx context.Context) int {
 	cmd := newCmd()
 
 	err := cmd.Run(ctx, os.Args)
@@ -60,8 +62,25 @@ func newCmd() *cli.Command {
 }
 
 func run(ctx context.Context, cmd *cli.Command) error {
-	filer := iohelper.NewFiler()
-	configFile, err := filer.ExpandTildeAsHomeDir(configFile)
+	// logger
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	// setup repositories
+	tmuxRepository := infrastructure.NewTmuxRepository()
+	sessions := loadExistingSessions(ctx, tmuxRepository.FindExistingSessions)
+	transformer := domain.NewTransformer().WithRule(
+		domain.NewTransformRule(
+			func(in string) string { return strings.ReplaceAll(in, ".", "_") },
+			func(in string) string { return strings.ReplaceAll(in, "_", ".") },
+		),
+	)
+	sessionRepository := infrastructure.NewSessionRepository(sessions, transformer)
+	fileIORepository := infrastructure.NewFileIORepository()
+
+	// setup env
+	env := config.NewEnv(logger, nil)
+	configFile, err := fileIORepository.ExpandTildeAsHomeDir(ctx, &params.ExpandTildeAsHomeDirParams{Path: configFile})
 	if err != nil {
 		return err
 	}
@@ -69,32 +88,61 @@ func run(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	env.Set(configFileEnvKey, configFileAbs)
 
-	return runWithHandler(ctx, cmd, filer, configFileAbs)
+	// setup config parser
+	configParser := configparser.NewConfigParser(fileIORepository, env)
+	parsedConfig, err := loadConfig(ctx, configFileAbs, func(ctx context.Context) (*config.Config, error) {
+		return configParser.ReadConfig(ctx, configFileEnvKey)
+	})
+	if err != nil {
+		return err
+	}
+
+	// setup container
+	container := di.NewContainer(
+		env,
+		parsedConfig,
+		sessionRepository,
+		tmuxRepository,
+		fileIORepository,
+	)
+
+	return runWithHandler(ctx, cmd, container)
+}
+
+type findExistingSessionsFunc func(
+	context.Context,
+	*params.FindExistingSessionsParams,
+) (map[types.String]*domain.Session, error)
+
+func loadExistingSessions(ctx context.Context, findExistingSessions findExistingSessionsFunc) map[types.String]*domain.Session {
+	sessions, err := findExistingSessions(ctx, &params.FindExistingSessionsParams{})
+	if err != nil {
+		return make(map[types.String]*domain.Session)
+	}
+	return sessions
+}
+
+func loadConfig(
+	ctx context.Context,
+	configFileAbs string,
+	readConfig func(context.Context) (*config.Config, error),
+) (*config.Config, error) {
+	if err := validate.ValidateConfig(configFileAbs); err != nil {
+		return nil, fmt.Errorf("failed to validate config file: %w", err)
+	}
+	return readConfig(ctx)
 }
 
 func runWithHandler(
 	ctx context.Context,
 	cmd *cli.Command,
-	filer *iohelper.Filer,
-	configFileAbs string,
+	container interfaces.Container,
 ) error {
 	args := cmd.Args().Slice()
-	// initialization does not need config file validation
-	ph := handler.NewProjectHandler(configFileAbs)
-	if len(args) == 1 && args[0] == "init" {
-		return ph.Init(ctx, configFileAbs)
-	}
-	config, err := readConfig(ctx, filer, configFileAbs)
-	if err != nil {
-		return fmt.Errorf("failed to read config:%w", err)
-	}
-	// register does not require to gather tmux sessions
-	if len(args) == 2 && args[0] == "register" {
-		return registerProject(ctx, ph, filer, config, args[1])
-	}
 
-	sh := buildSessionHandler(ctx, config)
+	sh := handler.NewSessionHandler(ctx, container)
 	if len(args) == 1 && args[0] == "list" {
 		return sh.GrabExistingSession(ctx)
 	} else if len(args) == 1 && args[0] == "delete" {
@@ -104,72 +152,4 @@ func runWithHandler(
 	} else {
 		return sh.NewSession(ctx)
 	}
-}
-
-func buildSessionHandler(ctx context.Context, config *iohelper.Config) handler.ISessionHandler {
-	tmux := tmux.NewTmux()
-	sessions, err := tmux.GatherExistingSessions(ctx)
-	if err != nil {
-		// tmux may simply not be running yet; start from an empty session map.
-		sessions = make(map[types.String]*session.Session, 0)
-	}
-
-	sessionNameTransformer := session.NewTransformer().WithRule(
-		session.NewTransformRule(
-			func(in string) string { return strings.ReplaceAll(in, ".", "_") },
-			func(in string) string { return strings.ReplaceAll(in, "_", ".") },
-		),
-		session.NewTransformRule(
-			func(in string) string { return strings.ReplaceAll(in, ":", ";") },
-			func(in string) string { return strings.ReplaceAll(in, ";", ":") },
-		),
-	)
-	sm := session.NewSessionManager(sessions, sessionNameTransformer)
-	return handler.NewSessionHandler(config, sm, tmux)
-}
-
-func readConfig(_ context.Context, filer *iohelper.Filer, configFileAbs string) (*iohelper.Config, error) {
-	if err := validate.ValidateConfig(configFileAbs); err != nil {
-		return nil, fmt.Errorf("failed to validate config file:%w", err)
-	}
-
-	configParser := iohelper.NewConfigParser()
-	config, err := configParser.ReadConfig(filer, configFileAbs)
-	if err != nil {
-		return nil, err
-	}
-	return config, nil
-}
-
-func registerProject(
-	ctx context.Context,
-	ph *handler.ProjectHandler,
-	filer *iohelper.Filer,
-	config *iohelper.Config,
-	rawPath string,
-) error {
-	registerPath, err := filer.ExpandTildeAsHomeDir(rawPath)
-	if err != nil {
-		return fmt.Errorf("failed to register %s as a tmux-sessionizer project:%w", rawPath, err)
-	}
-	// Tilde expansion alone keeps plain relative paths relative;
-	// Register requires an absolute path so it never depends on a later CWD.
-	registerAbs, err := filepath.Abs(registerPath)
-	if err != nil {
-		return fmt.Errorf("failed to convert %s to absolute path:%w", registerPath, err)
-	}
-
-	// A comma is the config entry separator and cannot be escaped, so a
-	// path containing one would split into bogus entries on the next read.
-	if strings.Contains(registerAbs, ",") {
-		return fmt.Errorf("project path %s must not contain ',', the config file separator", registerAbs)
-	}
-
-	register := types.NewString(registerAbs)
-	for _, project := range config.Registered {
-		if register.Value() == project.Value() {
-			return errors.New("tmux-sessionizer does not allow duplicated project registration")
-		}
-	}
-	return ph.Register(ctx, registerAbs)
 }
