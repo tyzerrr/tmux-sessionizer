@@ -63,6 +63,9 @@ brews:
       name: homebrew-tap
       token: "{{ .Env.TAP_GITHUB_TOKEN }}"
     directory: Formula
+    # Homebrew deprecates the formula right away and disables it on the date, so it stops without another release.
+    custom_block: |
+      disable! date: "2026-12-31", because: "has moved to Nix (nix profile install github:tyzerrr/tmux-sessionizer)"
     install: |
       bin.install "tmux-sessionizer"
     test: |
