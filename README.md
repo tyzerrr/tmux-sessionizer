@@ -94,6 +94,10 @@ To migrate, run `brew uninstall tmux-sessionizer` and then install it with Nix a
 
 ### Build from source
 ```bash
+go install github.com/tyzerrr/tmux-sessionizer@master
+```
+Or clone and build it yourself:
+```bash
 git clone https://github.com/tyzerrr/tmux-sessionizer.git
 cd tmux-sessionizer
 go build -o tmux-sessionizer .
