@@ -81,10 +81,30 @@ func writeConfig(t *testing.T, content string) string {
 func TestRunWithHandler_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
 	t.Parallel()
 
-	err := runTestCmd(t, newTestContainer(t), "invalid")
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "Unknown subcommand",
+			args: []string{"invalid"},
+		},
+		{
+			name: "rename with extra argument",
+			args: []string{"rename", "extra"},
+		},
+	}
 
-	if diff := cmp.Diff(ErrNoSuchCmd, err, cmpopts.EquateErrors()); diff != "" {
-		t.Errorf("runWithHandler() error mismatch (-want +got):\n%s", diff)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := runTestCmd(t, newTestContainer(t), tt.args...)
+
+			if diff := cmp.Diff(ErrNoSuchCmd, err, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("runWithHandler(%q) error mismatch (-want +got):\n%s", tt.args, diff)
+			}
+		})
 	}
 }
 
