@@ -49,6 +49,18 @@
         };
       });
 
+      # Pinned by flake.lock, so everyone gets the same go / golangci-lint instead of whatever is installed globally.
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = [
+            pkgs.go
+            pkgs.golangci-lint
+            pkgs.fzf
+            pkgs.tmux
+          ];
+        };
+      });
+
       # nix flake check only evaluates packages; listing it here makes the check build and test it.
       checks = forAllSystems (pkgs: {
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
