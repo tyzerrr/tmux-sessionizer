@@ -41,8 +41,8 @@ var (
 	ErrNoSuchCmd = errors.New("no such command")
 )
 
-func Core(ctx context.Context) int {
-	cmd := newCmd(buildContainer)
+func Core(ctx context.Context, version string) int {
+	cmd := newCmd(version, buildContainer)
 
 	err := cmd.Run(ctx, os.Args)
 	if err != nil {
@@ -56,11 +56,12 @@ func Core(ctx context.Context) int {
 // containerFactory builds the DI container lazily, so tests can run the real command tree with a test container.
 type containerFactory func(context.Context) (interfaces.Container, error)
 
-func newCmd(newContainer containerFactory) *cli.Command {
+func newCmd(version string, newContainer containerFactory) *cli.Command {
 	return &cli.Command{
-		Name:   CommandName,
-		Usage:  CommandUsage,
-		Action: withHandler(newContainer, interfaces.SessionHandler.NewSession),
+		Name:    CommandName,
+		Usage:   CommandUsage,
+		Version: version,
+		Action:  withHandler(newContainer, interfaces.SessionHandler.NewSession),
 		Commands: []*cli.Command{
 			{
 				Name:   "list",

@@ -56,7 +56,7 @@ func newTestContainer(t *testing.T) interfaces.Container {
 func runTestCmd(t *testing.T, container interfaces.Container, args ...string) (string, error) {
 	t.Helper()
 
-	cmd := newCmd(func(context.Context) (interfaces.Container, error) { return container, nil })
+	cmd := newCmd("test-version", func(context.Context) (interfaces.Container, error) { return container, nil })
 	out := &bytes.Buffer{}
 	cmd.Writer = out
 	cmd.ErrWriter = io.Discard
@@ -110,6 +110,45 @@ func TestCmd_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
 
 			if diff := cmp.Diff(ErrNoSuchCmd, err, cmpopts.EquateErrors()); diff != "" {
 				t.Errorf("cmd.Run(%q) error mismatch (-want +got):\n%s", tt.args, diff)
+			}
+		})
+	}
+}
+
+func TestCmd_Version(t *testing.T) {
+	t.Parallel()
+
+	type result struct {
+		Out string
+		Err error
+	}
+
+	tests := []struct {
+		name string
+		args []string
+		want result
+	}{
+		{
+			name: "version flag",
+			args: []string{"--version"},
+			want: result{Out: "tmux-sessionizer version test-version\n", Err: nil},
+		},
+		{
+			name: "short version flag",
+			args: []string{"-v"},
+			want: result{Out: "tmux-sessionizer version test-version\n", Err: nil},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			out, err := runTestCmd(t, newTestContainer(t), tt.args...)
+			got := result{Out: out, Err: err}
+
+			if diff := cmp.Diff(tt.want, got, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("cmd.Run(%q) mismatch (-want +got):\n%s", tt.args, diff)
 			}
 		})
 	}

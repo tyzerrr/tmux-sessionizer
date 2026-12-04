@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"flag"
-	"fmt"
 	"os"
 	"runtime/debug"
 
 	"github.com/tyzerrr/tmux-sessionizer/cmd"
 )
 
-var version = "v0.0.0"
+// Set with -ldflags "-X main.version=..." by GoReleaser and the Nix flake; empty for `go install`.
+var version = ""
 
 func getVersion() string {
 	if version != "" {
@@ -26,17 +25,8 @@ func getVersion() string {
 }
 
 func main() {
-	var showVersion bool
-	flag.BoolVar(&showVersion, "version", false, "Print the version and exit")
-	flag.Parse()
-
-	if showVersion {
-		fmt.Println(getVersion())
-		return
-	}
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	os.Exit(cmd.Core(ctx))
+	os.Exit(cmd.Core(ctx, getVersion()))
 }
