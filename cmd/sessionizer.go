@@ -42,7 +42,7 @@ var (
 )
 
 func Core(ctx context.Context) int {
-	cmd := newCmd()
+	cmd := newCmd(buildContainer)
 
 	err := cmd.Run(ctx, os.Args)
 	if err != nil {
@@ -53,15 +53,24 @@ func Core(ctx context.Context) int {
 	return ExitCodeOK
 }
 
-func newCmd() *cli.Command {
+// containerFactory builds the DI container lazily, so tests can run the real command tree with a test container.
+type containerFactory func(context.Context) (interfaces.Container, error)
+
+func newCmd(newContainer containerFactory) *cli.Command {
 	return &cli.Command{
-		Name:   CommandName,
-		Usage:  CommandUsage,
-		Action: run,
+		Name:  CommandName,
+		Usage: CommandUsage,
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			container, err := newContainer(ctx)
+			if err != nil {
+				return err
+			}
+			return runWithHandler(ctx, cmd, container)
+		},
 	}
 }
 
-func run(ctx context.Context, cmd *cli.Command) error {
+func buildContainer(ctx context.Context) (interfaces.Container, error) {
 	// logger
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
@@ -82,11 +91,11 @@ func run(ctx context.Context, cmd *cli.Command) error {
 	env := config.NewEnv(logger, nil)
 	configFile, err := fileIORepository.ExpandTildeAsHomeDir(ctx, &params.ExpandTildeAsHomeDirParams{Path: configFile})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	configFileAbs, err := filepath.Abs(configFile)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	env.Set(configFileEnvKey, configFileAbs)
 
@@ -96,19 +105,17 @@ func run(ctx context.Context, cmd *cli.Command) error {
 		return configParser.ReadConfig(ctx, configFileEnvKey)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// setup container
-	container := di.NewContainer(
+	return di.NewContainer(
 		env,
 		parsedConfig,
 		sessionRepository,
 		tmuxRepository,
 		fileIORepository,
-	)
-
-	return runWithHandler(ctx, cmd, container)
+	), nil
 }
 
 type findExistingSessionsFunc func(

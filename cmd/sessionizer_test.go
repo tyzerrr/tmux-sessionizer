@@ -19,7 +19,6 @@ import (
 	"github.com/tyzerrr/tmux-sessionizer/internal/types"
 	interfaces "github.com/tyzerrr/tmux-sessionizer/internal/usecase/interface"
 	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
-	"github.com/urfave/cli/v3"
 )
 
 // urfave/cli/v3 mutates package-level state (HelpFlag etc.) inside
@@ -51,17 +50,11 @@ func newTestContainer(t *testing.T) interfaces.Container {
 	)
 }
 
-// runTestCmd drives runWithHandler through a real cli.Command.
+// runTestCmd drives the real command tree with a test container.
 func runTestCmd(t *testing.T, container interfaces.Container, args ...string) error {
 	t.Helper()
 
-	cmd := &cli.Command{
-		Name:  "mock tmux-sessionizer",
-		Usage: "mock tmux session manager",
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return runWithHandler(ctx, cmd, container)
-		},
-	}
+	cmd := newCmd(func(context.Context) (interfaces.Container, error) { return container, nil })
 
 	cmdRunMu.Lock()
 	defer cmdRunMu.Unlock()
