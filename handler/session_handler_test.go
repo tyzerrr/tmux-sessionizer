@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/validate"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/tyzerrr/tmux-sessionizer/internal/domain"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
+	"github.com/tyzerrr/tmux-sessionizer/internal/validate"
 )
 
 func TestDeleteTmuxSessions(t *testing.T) {

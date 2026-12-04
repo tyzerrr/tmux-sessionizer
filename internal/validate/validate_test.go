@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config/configparser"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/tyzerrr/tmux-sessionizer/internal/adapter/config/configparser"
 )
 
 func writeConfig(t *testing.T, content string) string {

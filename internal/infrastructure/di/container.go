@@ -1,8 +1,8 @@
 package di
 
 import (
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
-	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
+	"github.com/tyzerrr/tmux-sessionizer/internal/adapter/config"
+	interfaces "github.com/tyzerrr/tmux-sessionizer/internal/usecase/interface"
 )
 
 type Container struct {

@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 //nolint:paralleltest // t.Setenv keeps HOME scoped to this test, which rules out t.Parallel here and in its subtests.

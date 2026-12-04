@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 type FileIORepository struct{}

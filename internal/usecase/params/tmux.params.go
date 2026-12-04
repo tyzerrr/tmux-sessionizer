@@ -1,8 +1,8 @@
 package params
 
 import (
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+	"github.com/tyzerrr/tmux-sessionizer/internal/domain"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
 )
 
 type FindExistingSessionsParams struct{}

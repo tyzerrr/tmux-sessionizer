@@ -3,8 +3,8 @@ package infrastructure
 import (
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"github.com/google/go-cmp/cmp"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 func TestTmuxRepository_IsInSession(t *testing.T) {

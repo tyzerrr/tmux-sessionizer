@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/samber/lo"
+	"github.com/tyzerrr/tmux-sessionizer/internal/domain"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 // raw fzf output keeps the trailing newline, so several cases feed this form.

@@ -1,6 +1,6 @@
 package config
 
-import "github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+import "github.com/tyzerrr/tmux-sessionizer/internal/types"
 
 type Config struct {
 	// Registered holds the normalized root directories listed in the config
