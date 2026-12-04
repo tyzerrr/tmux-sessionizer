@@ -12,7 +12,7 @@ And this project is inspired https://github.com/theprimeagen/tmux-sessionizer.
 Thank you, ThePrimeagen.
 
 ## Usage
-**tmux-sessionizer** provides three commands.
+**tmux-sessionizer** provides four commands.
 1. **tmux-sessionizer**
 
 ```bash
@@ -36,6 +36,17 @@ tmux-sessionizer delete
 Displays the list of existing tmux sessions using fzf and lets you delete them.
 
 Selection is multi-select (`-m`): use `Tab` to mark multiple sessions, then hit enter to delete all of the selected sessions at once.
+
+4. **tmux-sessionizer rename**
+```bash
+tmux-sessionizer rename
+```
+Displays the list of existing tmux sessions using fzf and lets you rename the selected one.
+
+After selecting a session, type the new name at the `New session name:` prompt and hit enter.
+The new name must not be empty and must not contain `:` or `.`, because tmux uses them as target separators.
+
+The renamed session stays tied to its project, so selecting that project again with `tmux-sessionizer` attaches to the renamed session.
 
 ## Demo
 
