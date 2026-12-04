@@ -66,13 +66,44 @@ It does not search recursively beyond one level.
 To add another root, edit `~/.tmux-sessionizer` and append it to the comma-separated list.
 
 ## Installation
-You can install with homebrew.
+tmux-sessionizer runs [tmux](https://github.com/tmux/tmux) and [fzf](https://github.com/junegunn/fzf), so install both first.
+
+### Nix (recommended)
+Install it into your profile:
 ```bash
-brew install TlexCypher/tap/tmux-sessionizer
+nix profile install github:tyzerrr/tmux-sessionizer
 ```
-Also then, you can build from source.
+Or try it without installing:
 ```bash
-go install github.com/TlexCypher/my-tmux-sessionizer@latest
+nix run github:tyzerrr/tmux-sessionizer
+```
+To use it from your own flake (e.g. home-manager), add it as an input:
+```nix
+inputs.tmux-sessionizer.url = "github:tyzerrr/tmux-sessionizer";
+# then use inputs.tmux-sessionizer.packages.${system}.default
+```
+
+### Homebrew (deprecated)
+> [!WARNING]
+> The Homebrew formula is deprecated and will be disabled on **2026-12-31**. Please migrate to Nix.
+
+```bash
+brew install tyzerrr/tap/tmux-sessionizer
+```
+To migrate, run `brew uninstall tmux-sessionizer` and then install it with Nix as shown above.
+
+### Build from source
+```bash
+git clone https://github.com/tyzerrr/tmux-sessionizer.git
+cd tmux-sessionizer
+go build -o tmux-sessionizer .
+```
+
+## Development
+The flake provides a devShell with the pinned go, golangci-lint, fzf and tmux.
+```bash
+nix develop        # or `direnv allow` to load it automatically on cd
+./ci.sh            # lint, test and format
 ```
 
 ## Contribution
