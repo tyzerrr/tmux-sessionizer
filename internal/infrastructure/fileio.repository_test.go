@@ -1,7 +1,6 @@
 package infrastructure
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -10,13 +9,10 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
-func setupHomeEnv() {
-	os.Setenv("HOME", "/tmp/tmuxsessionizer")
-}
-
+//nolint:paralleltest // t.Setenv keeps HOME scoped to this test, which rules out t.Parallel here and in its subtests.
 func TestFileIORepository_ExpandTildeAsHomeDir(t *testing.T) {
-	setupHomeEnv()
-	t.Parallel()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 
 	fr := &FileIORepository{}
 
@@ -33,7 +29,7 @@ func TestFileIORepository_ExpandTildeAsHomeDir(t *testing.T) {
 		{
 			name: "expand tilde to home directory",
 			path: "~/projects/myproject",
-			want: result{Path: "/tmp/tmuxsessionizer/projects/myproject", Err: nil},
+			want: result{Path: filepath.Join(home, "projects/myproject"), Err: nil},
 		},
 		{
 			name: "no tilde, return as is",
@@ -44,7 +40,6 @@ func TestFileIORepository_ExpandTildeAsHomeDir(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			ctx := t.Context()
 
 			path, err := fr.ExpandTildeAsHomeDir(ctx, &params.ExpandTildeAsHomeDirParams{Path: tt.path})
