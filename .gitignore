@@ -4,3 +4,6 @@ tmux-sessionizer
 dist/
 my-tmux-sessionizer
 coverage.txt
+
+# nix build output
+result
