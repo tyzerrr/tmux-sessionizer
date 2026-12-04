@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/command"
@@ -109,6 +110,32 @@ func (sh *SessionHandler) DeleteSessions(ctx context.Context) error {
 	ds := strings.Split(strings.TrimSuffix(deletes, "\n"), "\n")
 	filtered := sh.container.SessionRepository().Filter(ctx, &params.FilterSessionsParams{RawPaths: ds})
 	return deleteTmuxSessions(ctx, filtered, sh.container.TmuxRepository().Delete)
+}
+
+func (sh *SessionHandler) RenameSession(ctx context.Context) error {
+	sessions := sh.container.SessionRepository().List(ctx, &params.ListSessionsParams{})
+	fzfCmd := command.NewFzfCommand(ctx)
+
+	for _, session := range sessions {
+		fzfCmd.InBuf().WriteString(session.ProjectPath.Value() + "\n")
+	}
+
+	if err := fzfCmd.Run(); err != nil {
+		return err
+	}
+
+	session, err := sh.container.SessionRepository().Get(ctx, &params.GetSessionParams{RawPath: fzfCmd.OutBuf().String()})
+	if err != nil {
+		return err
+	}
+
+	// stdout carries the JSON logs, so keep the interactive prompt on stderr.
+	newName, err := readNewSessionName(os.Stdin, os.Stderr)
+	if err != nil {
+		return err
+	}
+
+	return renameTmuxSession(ctx, session, newName, sh.container.TmuxRepository().Rename)
 }
 
 func deleteTmuxSessions(
