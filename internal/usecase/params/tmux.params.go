@@ -2,6 +2,7 @@ package params
 
 import (
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 )
 
 type FindExistingSessionsParams struct{}
@@ -24,6 +25,11 @@ type SwitchToNewClientParams struct {
 
 type DeleteParams struct {
 	Session *domain.Session
+}
+
+type RenameParams struct {
+	Session *domain.Session
+	NewName types.String
 }
 
 type IsInSessionParams struct{}

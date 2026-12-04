@@ -69,6 +69,11 @@ func (t *TmuxRepository) Delete(ctx context.Context, p *params.DeleteParams) err
 	return tmuxCmd.Run()
 }
 
+func (t *TmuxRepository) Rename(ctx context.Context, p *params.RenameParams) error {
+	tmuxCmd := command.NewTmuxCommand(ctx, "rename-session", "-t", p.Session.Name.Value(), p.NewName.Value())
+	return tmuxCmd.Run()
+}
+
 func (t *TmuxRepository) IsInSession(_ context.Context, _ *params.IsInSessionParams) bool {
 	return os.Getenv("TMUX") != ""
 }
