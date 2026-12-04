@@ -17,6 +17,8 @@ import (
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/urfave/cli/v3"
 )
 
@@ -26,6 +28,11 @@ import (
 //
 //nolint:gochecknoglobals // must be shared across parallel tests to serialize Run.
 var cmdRunMu sync.Mutex
+
+// types.String hides its value in an unexported field, so cmp can't compare it structurally.
+//
+//nolint:gochecknoglobals // shared, immutable cmp option.
+var cmpTypesString = cmp.Comparer(func(a, b types.String) bool { return a.Value() == b.Value() })
 
 func newTestContainer(t *testing.T) interfaces.Container {
 	t.Helper()
@@ -61,87 +68,124 @@ func runTestCmd(t *testing.T, container interfaces.Container, args ...string) er
 	return cmd.Run(t.Context(), append([]string{"tmux-sessionizer"}, args...))
 }
 
+func writeConfig(t *testing.T, content string) string {
+	t.Helper()
+
+	configFileAbs := filepath.Join(t.TempDir(), ".tmux-sessionizer")
+	if err := os.WriteFile(configFileAbs, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return configFileAbs
+}
+
 func TestRunWithHandler_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
 	t.Parallel()
 
 	err := runTestCmd(t, newTestContainer(t), "invalid")
 
-	if !errors.Is(err, ErrNoSuchCmd) {
-		t.Errorf("expected ErrNoSuchCmd, got %v", err)
+	if diff := cmp.Diff(ErrNoSuchCmd, err, cmpopts.EquateErrors()); diff != "" {
+		t.Errorf("runWithHandler() error mismatch (-want +got):\n%s", diff)
 	}
 }
 
-func TestLoadExistingSessions_ReturnsDiscoveredSessions(t *testing.T) {
+func TestLoadExistingSessions(t *testing.T) {
 	t.Parallel()
 
-	want := map[types.String]*domain.Session{
-		types.NewString("/project"): domain.NewSession(types.NewString("project"), types.NewString("/project")),
+	type result struct {
+		Called   bool
+		Sessions map[types.String]*domain.Session
 	}
-	called := false
 
-	got := loadExistingSessions(t.Context(), func(_ context.Context, _ *params.FindExistingSessionsParams) (map[types.String]*domain.Session, error) {
-		called = true
-		return want, nil
-	})
-
-	if !called {
-		t.Fatal("FindExistingSessions() was not called")
+	tests := []struct {
+		name          string
+		foundSessions map[types.String]*domain.Session
+		findErr       error
+		want          result
+	}{
+		{
+			name: "Return discovered sessions",
+			foundSessions: map[types.String]*domain.Session{
+				types.NewString("/project"): domain.NewSession(types.NewString("project"), types.NewString("/project")),
+			},
+			findErr: nil,
+			want: result{
+				Called: true,
+				Sessions: map[types.String]*domain.Session{
+					types.NewString("/project"): domain.NewSession(types.NewString("project"), types.NewString("/project")),
+				},
+			},
+		},
+		{
+			name:          "Return empty map on discovery error",
+			foundSessions: nil,
+			findErr:       errors.New("tmux is not running"),
+			want: result{
+				Called:   true,
+				Sessions: map[types.String]*domain.Session{},
+			},
+		},
 	}
-	if got[types.NewString("/project")] != want[types.NewString("/project")] {
-		t.Error("loadExistingSessions() did not return the discovered session")
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			called := false
+			sessions := loadExistingSessions(t.Context(), func(_ context.Context, _ *params.FindExistingSessionsParams) (map[types.String]*domain.Session, error) {
+				called = true
+				return tt.foundSessions, tt.findErr
+			})
+			got := result{Called: called, Sessions: sessions}
+
+			if diff := cmp.Diff(tt.want, got, cmpTypesString); diff != "" {
+				t.Errorf("loadExistingSessions() mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
-func TestLoadExistingSessions_OnDiscoveryErrorReturnsEmptyMap(t *testing.T) {
+func TestLoadConfig(t *testing.T) {
 	t.Parallel()
 
-	got := loadExistingSessions(t.Context(), func(_ context.Context, _ *params.FindExistingSessionsParams) (map[types.String]*domain.Session, error) {
-		return nil, errors.New("tmux is not running")
-	})
-
-	if len(got) != 0 {
-		t.Errorf("loadExistingSessions() returned %d sessions, want 0", len(got))
+	type result struct {
+		ReaderCalled bool
+		Config       *config.Config
+		Err          error
 	}
-}
 
-func TestLoadConfig_WithInvalidPrefixDoesNotReadConfig(t *testing.T) {
-	t.Parallel()
-
-	configFileAbs := filepath.Join(t.TempDir(), ".tmux-sessionizer")
-	if err := os.WriteFile(configFileAbs, []byte("invalid=/project"), 0o600); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name    string
+		content string
+		want    result
+	}{
+		{
+			name:    "Read config when prefix is valid",
+			content: configparser.ConfigPrefix,
+			want:    result{ReaderCalled: true, Config: config.NewConfig(), Err: nil},
+		},
+		{
+			name:    "Do not read config when prefix is invalid",
+			content: "invalid=/project",
+			want:    result{ReaderCalled: false, Config: nil, Err: cmpopts.AnyError},
+		},
 	}
-	called := false
 
-	_, err := loadConfig(t.Context(), configFileAbs, func(context.Context) (*config.Config, error) {
-		called = true
-		return config.NewConfig(), nil
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if err == nil {
-		t.Fatal("loadConfig() error = nil, want validation error")
-	}
-	if called {
-		t.Error("config reader was called for an invalid config")
-	}
-}
+			configFileAbs := writeConfig(t, tt.content)
+			called := false
 
-func TestLoadConfig_WithValidPrefixReadsConfig(t *testing.T) {
-	t.Parallel()
+			cfg, err := loadConfig(t.Context(), configFileAbs, func(context.Context) (*config.Config, error) {
+				called = true
+				return config.NewConfig(), nil
+			})
+			got := result{ReaderCalled: called, Config: cfg, Err: err}
 
-	configFileAbs := filepath.Join(t.TempDir(), ".tmux-sessionizer")
-	if err := os.WriteFile(configFileAbs, []byte(configparser.ConfigPrefix), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	want := config.NewConfig()
-
-	got, err := loadConfig(t.Context(), configFileAbs, func(context.Context) (*config.Config, error) {
-		return want, nil
-	})
-	if err != nil {
-		t.Fatalf("loadConfig() failed: %v", err)
-	}
-	if got != want {
-		t.Error("loadConfig() did not return the parsed config")
+			if diff := cmp.Diff(tt.want, got, cmpTypesString, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("loadConfig() mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }

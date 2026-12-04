@@ -1,10 +1,11 @@
 package validate
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func TestValidateSessionName(t *testing.T) {
@@ -47,8 +48,9 @@ func TestValidateSessionName(t *testing.T) {
 			t.Parallel()
 
 			err := ValidateSessionName(types.NewString(tt.input))
-			if !errors.Is(err, tt.wantErr) {
-				t.Errorf("ValidateSessionName(%q) error = %v, want %v", tt.input, err, tt.wantErr)
+
+			if diff := cmp.Diff(tt.wantErr, err, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("ValidateSessionName(%q) error mismatch (-want +got):\n%s", tt.input, diff)
 			}
 		})
 	}

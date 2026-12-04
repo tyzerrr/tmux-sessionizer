@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config/configparser"
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func writeConfig(t *testing.T, content string) string {
@@ -18,52 +20,55 @@ func writeConfig(t *testing.T, content string) string {
 	return configFileAbs
 }
 
-func TestValidateConfig_ValidPrefix_ReturnsNil(t *testing.T) {
+func TestValidateConfig(t *testing.T) {
 	t.Parallel()
 
-	configFileAbs := writeConfig(t, configparser.ConfigPrefix+"/home/user/project")
-
-	if err := ValidateConfig(configFileAbs); err != nil {
-		t.Errorf("expected nil, got %v", err)
+	tests := []struct {
+		name    string
+		content string
+		wantErr error
+	}{
+		{
+			name:    "Accept valid prefix with entries",
+			content: configparser.ConfigPrefix + "/home/user/project",
+			wantErr: nil,
+		},
+		{
+			name:    "Accept prefix only",
+			content: configparser.ConfigPrefix,
+			wantErr: nil,
+		},
+		{
+			name:    "Reject empty file",
+			content: "",
+			wantErr: cmpopts.AnyError,
+		},
+		{
+			name:    "Reject wrong prefix",
+			content: "not a tmux-sessionizer config\n",
+			wantErr: cmpopts.AnyError,
+		},
 	}
-}
 
-func TestValidateConfig_PrefixOnly_ReturnsNil(t *testing.T) {
-	t.Parallel()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	configFileAbs := writeConfig(t, configparser.ConfigPrefix)
+			err := ValidateConfig(writeConfig(t, tt.content))
 
-	if err := ValidateConfig(configFileAbs); err != nil {
-		t.Errorf("expected nil, got %v", err)
+			if diff := cmp.Diff(tt.wantErr, err, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("ValidateConfig() error mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
 func TestValidateConfig_MissingFile_ReturnsError(t *testing.T) {
 	t.Parallel()
 
-	configFileAbs := filepath.Join(t.TempDir(), ".tmux-sessionizer")
+	err := ValidateConfig(filepath.Join(t.TempDir(), ".tmux-sessionizer"))
 
-	if err := ValidateConfig(configFileAbs); err == nil {
-		t.Error("expected error for missing file, got nil")
-	}
-}
-
-func TestValidateConfig_EmptyFile_ReturnsError(t *testing.T) {
-	t.Parallel()
-
-	configFileAbs := writeConfig(t, "")
-
-	if err := ValidateConfig(configFileAbs); err == nil {
-		t.Error("expected error for empty file, got nil")
-	}
-}
-
-func TestValidateConfig_WrongPrefix_ReturnsError(t *testing.T) {
-	t.Parallel()
-
-	configFileAbs := writeConfig(t, "not a tmux-sessionizer config\n")
-
-	if err := ValidateConfig(configFileAbs); err == nil {
-		t.Error("expected error for wrong prefix, got nil")
+	if diff := cmp.Diff(cmpopts.AnyError, err, cmpopts.EquateErrors()); diff != "" {
+		t.Errorf("ValidateConfig() error mismatch (-want +got):\n%s", diff)
 	}
 }
