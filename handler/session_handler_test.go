@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/validate"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
@@ -108,6 +110,67 @@ func TestReadNewSessionName(t *testing.T) {
 
 			if diff := cmp.Diff(tt.want, got, cmpopts.EquateErrors()); diff != "" {
 				t.Errorf("readNewSessionName(%q) mismatch (-want +got):\n%s", tt.input, diff)
+			}
+		})
+	}
+}
+
+func TestRenameTmuxSession(t *testing.T) {
+	t.Parallel()
+
+	errTmux := errors.New("duplicate session: taken-name")
+
+	type renameCall struct {
+		From string
+		To   string
+	}
+
+	type result struct {
+		RenameCalls []renameCall
+		Err         error
+	}
+
+	tests := []struct {
+		name      string
+		newName   string
+		renameErr error
+		want      result
+	}{
+		{
+			name:      "Rename session to valid name",
+			newName:   "renamed",
+			renameErr: nil,
+			want:      result{RenameCalls: []renameCall{{From: "old-name", To: "renamed"}}, Err: nil},
+		},
+		{
+			name:      "Do not rename session to invalid name",
+			newName:   "invalid.name",
+			renameErr: nil,
+			want:      result{RenameCalls: []renameCall{}, Err: validate.ErrInvalidSessionName},
+		},
+		{
+			name:      "Return error when tmux fails to rename",
+			newName:   "taken-name",
+			renameErr: errTmux,
+			want:      result{RenameCalls: []renameCall{{From: "old-name", To: "taken-name"}}, Err: errTmux},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			session := domain.NewSession(types.NewString("old-name"), types.NewString("/path/to/project"))
+			calls := []renameCall{}
+
+			err := renameTmuxSession(t.Context(), session, types.NewString(tt.newName), func(_ context.Context, p *params.RenameParams) error {
+				calls = append(calls, renameCall{From: p.Session.Name.Value(), To: p.NewName.Value()})
+				return tt.renameErr
+			})
+			got := result{RenameCalls: calls, Err: err}
+
+			if diff := cmp.Diff(tt.want, got, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("renameTmuxSession() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/validate"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -122,6 +123,22 @@ func deleteTmuxSessions(
 		})
 	}
 	return eg.Wait()
+}
+
+func renameTmuxSession(
+	ctx context.Context,
+	session *domain.Session,
+	newName types.String,
+	renameSession func(context.Context, *params.RenameParams) error,
+) error {
+	if err := validate.ValidateSessionName(newName); err != nil {
+		return err
+	}
+
+	if err := renameSession(ctx, &params.RenameParams{Session: session, NewName: newName}); err != nil {
+		return fmt.Errorf("failed to rename session %q to %q: %w", session.Name.Value(), newName.Value(), err)
+	}
+	return nil
 }
 
 func readNewSessionName(in io.Reader, out io.Writer) (types.String, error) {
