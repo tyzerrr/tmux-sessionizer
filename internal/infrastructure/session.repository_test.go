@@ -1,8 +1,6 @@
 package infrastructure
 
 import (
-	"errors"
-	"sort"
 	"strings"
 	"testing"
 
@@ -10,36 +8,54 @@ import (
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/samber/lo"
 )
 
 // raw fzf output keeps the trailing newline, so several cases feed this form.
 const project1RawInput = "/path/to/project1\n"
 
+// types.String hides its value in an unexported field, so cmp can't compare it structurally.
+//
+//nolint:gochecknoglobals // shared, immutable cmp option.
+var cmpTypesString = cmp.Comparer(func(a, b types.String) bool { return a.Value() == b.Value() })
+
 func TestSessionRepository_Create(t *testing.T) {
 	t.Parallel()
+
+	type result struct {
+		Session *domain.Session
+		Err     error
+	}
 
 	tests := []struct {
 		name        string
 		sessionName string
 		path        string
-		want        *domain.Session
+		want        result
 	}{
 		{
 			name:        "Create new session even for including newline characters",
 			sessionName: project1RawInput,
 			path:        project1RawInput,
-			want: &domain.Session{
-				Name:        types.NewString("/path/to/project1"),
-				ProjectPath: types.NewString("/path/to/project1"),
+			want: result{
+				Session: &domain.Session{
+					Name:        types.NewString("/path/to/project1"),
+					ProjectPath: types.NewString("/path/to/project1"),
+				},
+				Err: nil,
 			},
 		},
 		{
 			name:        "Create new session with dot in name",
 			sessionName: "/path/to/.config/tmux-sessionizer\n",
 			path:        "/path/to/.config/tmux-sessionizer\n",
-			want: &domain.Session{
-				Name:        types.NewString("/path/to/_config/tmux-sessionizer"),
-				ProjectPath: types.NewString("/path/to/.config/tmux-sessionizer"),
+			want: result{
+				Session: &domain.Session{
+					Name:        types.NewString("/path/to/_config/tmux-sessionizer"),
+					ProjectPath: types.NewString("/path/to/.config/tmux-sessionizer"),
+				},
+				Err: nil,
 			},
 		},
 	}
@@ -65,21 +81,13 @@ func TestSessionRepository_Create(t *testing.T) {
 				transformer: sessionNameTransformer,
 			}
 
-			got, err := sr.Create(ctx, &params.CreateSessionParams{
+			session, err := sr.Create(ctx, &params.CreateSessionParams{
 				RawSessionName: tt.sessionName,
 				RawPath:        tt.path,
 			})
-			if err != nil {
-				t.Fatalf("Create() failed: %v", err)
-			}
+			got := result{Session: session, Err: err}
 
-			opts := []cmp.Option{
-				cmp.Comparer(func(a, b domain.Session) bool {
-					return a.Name.Value() == b.Name.Value() && a.ProjectPath.Value() == b.ProjectPath.Value()
-				}),
-			}
-
-			if diff := cmp.Diff(tt.want, got, opts...); diff != "" {
+			if diff := cmp.Diff(tt.want, got, cmpTypesString, cmpopts.EquateErrors()); diff != "" {
 				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -104,23 +112,25 @@ func TestSessionRepository_Get(t *testing.T) {
 		transformer: domain.NewTransformer(),
 	}
 
+	type result struct {
+		Session *domain.Session
+		Err     error
+	}
+
 	tests := []struct {
-		name    string
-		path    string
-		want    *domain.Session
-		wantErr error
+		name string
+		path string
+		want result
 	}{
 		{
-			name:    "Get existing session",
-			path:    existingPath,
-			want:    session,
-			wantErr: nil,
+			name: "Get existing session",
+			path: existingPath,
+			want: result{Session: session, Err: nil},
 		},
 		{
-			name:    "Get non-existing session",
-			path:    nonExistingPath,
-			want:    nil,
-			wantErr: domain.ErrSessionNotFound,
+			name: "Get non-existing session",
+			path: nonExistingPath,
+			want: result{Session: nil, Err: domain.ErrSessionNotFound},
 		},
 	}
 
@@ -128,24 +138,13 @@ func TestSessionRepository_Get(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
-			got, err := sr.Get(ctx, &params.GetSessionParams{
+
+			session, err := sr.Get(ctx, &params.GetSessionParams{
 				RawPath: tt.path,
 			})
-			if !errors.Is(err, tt.wantErr) {
-				t.Errorf("Get() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
+			got := result{Session: session, Err: err}
 
-			opts := []cmp.Option{
-				cmp.Comparer(func(a, b *domain.Session) bool {
-					if a == nil || b == nil {
-						return a == b
-					}
-					return a.Name.Value() == b.Name.Value() && a.ProjectPath.Value() == b.ProjectPath.Value()
-				}),
-			}
-
-			if diff := cmp.Diff(tt.want, got, opts...); diff != "" {
+			if diff := cmp.Diff(tt.want, got, cmpTypesString, cmpopts.EquateErrors()); diff != "" {
 				t.Errorf("Get() mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -182,23 +181,12 @@ func TestSessionRepository_List(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
+
 			got := sr.List(ctx, &params.ListSessionsParams{})
 
-			want := append([]*domain.Session{}, tt.want...)
-			sort.Slice(want, func(i, j int) bool {
-				return want[i].Name.Value() < want[j].Name.Value()
-			})
-			sort.Slice(got, func(i, j int) bool {
-				return got[i].Name.Value() < got[j].Name.Value()
-			})
-
-			opts := []cmp.Option{
-				cmp.Comparer(func(a, b *domain.Session) bool {
-					return a.Name.Value() == b.Name.Value() && a.ProjectPath.Value() == b.ProjectPath.Value()
-				}),
-			}
-
-			if diff := cmp.Diff(want, got, opts...); diff != "" {
+			// List iterates a map, so its order is unspecified.
+			sortByName := cmpopts.SortSlices(func(a, b *domain.Session) bool { return a.Name.Value() < b.Name.Value() })
+			if diff := cmp.Diff(tt.want, got, cmpTypesString, sortByName); diff != "" {
 				t.Errorf("List() mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -214,35 +202,35 @@ func TestSessionRepository_Delete(t *testing.T) {
 		path3 = "/path/to/project3"
 	)
 
+	type result struct {
+		Err  error
+		Left []string
+	}
+
 	tests := []struct {
-		name     string
-		delete   []string
-		wantErr  error
-		wantLeft []string
+		name   string
+		delete []string
+		want   result
 	}{
 		{
-			name:     "delete a single session",
-			delete:   []string{path1},
-			wantErr:  nil,
-			wantLeft: []string{path2, path3},
+			name:   "delete a single session",
+			delete: []string{path1},
+			want:   result{Err: nil, Left: []string{path2, path3}},
 		},
 		{
-			name:     "delete multiple sessions at once",
-			delete:   []string{path1, path3},
-			wantErr:  nil,
-			wantLeft: []string{path2},
+			name:   "delete multiple sessions at once",
+			delete: []string{path1, path3},
+			want:   result{Err: nil, Left: []string{path2}},
 		},
 		{
-			name:     "delete every session",
-			delete:   []string{path1, path2, path3},
-			wantErr:  nil,
-			wantLeft: []string{},
+			name:   "delete every session",
+			delete: []string{path1, path2, path3},
+			want:   result{Err: nil, Left: []string{}},
 		},
 		{
-			name:     "delete non-existing session returns ErrSessionNotFound",
-			delete:   []string{"/path/to/nonexistent"},
-			wantErr:  domain.ErrSessionNotFound,
-			wantLeft: []string{path1, path2, path3},
+			name:   "delete non-existing session returns ErrSessionNotFound",
+			delete: []string{"/path/to/nonexistent"},
+			want:   result{Err: domain.ErrSessionNotFound, Left: []string{path1, path2, path3}},
 		},
 	}
 	for _, tt := range tests {
@@ -262,22 +250,13 @@ func TestSessionRepository_Delete(t *testing.T) {
 			err := sr.Delete(ctx, &params.DeleteSessionsParams{
 				RawPaths: tt.delete,
 			})
-			if !errors.Is(err, tt.wantErr) {
-				t.Errorf("Delete() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			got := make([]string, 0, len(sr.sessions))
+			left := lo.MapToSlice(sr.sessions, func(_ types.String, s *domain.Session) string { return s.ProjectPath.Value() })
+			got := result{Err: err, Left: left}
 
-			for _, s := range sr.sessions {
-				got = append(got, s.ProjectPath.Value())
-			}
-
-			sort.Strings(got)
-
-			want := append([]string{}, tt.wantLeft...)
-			sort.Strings(want)
-
-			if diff := cmp.Diff(want, got); diff != "" {
-				t.Errorf("remaining sessions mismatch (-want +got):\n%s", diff)
+			// remaining sessions come from a map, so their order is unspecified.
+			sortStrings := cmpopts.SortSlices(func(a, b string) bool { return a < b })
+			if diff := cmp.Diff(tt.want, got, cmpopts.EquateErrors(), cmpopts.EquateEmpty(), sortStrings); diff != "" {
+				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

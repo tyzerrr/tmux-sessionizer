@@ -140,16 +140,21 @@ func runWithHandler(
 	cmd *cli.Command,
 	container interfaces.Container,
 ) error {
-	args := cmd.Args().Slice()
-
 	sh := handler.NewSessionHandler(ctx, container)
-	if len(args) == 1 && args[0] == "list" {
-		return sh.GrabExistingSession(ctx)
-	} else if len(args) == 1 && args[0] == "delete" {
-		return sh.DeleteSessions(ctx)
-	} else if len(args) > 0 {
-		return ErrNoSuchCmd
-	} else {
+	subcommands := map[string]func(context.Context) error{
+		"list":   sh.GrabExistingSession,
+		"delete": sh.DeleteSessions,
+		"rename": sh.RenameSession,
+	}
+
+	args := cmd.Args().Slice()
+	if len(args) == 0 {
 		return sh.NewSession(ctx)
 	}
+
+	subcommand, ok := subcommands[args[0]]
+	if !ok || len(args) > 1 {
+		return ErrNoSuchCmd
+	}
+	return subcommand(ctx)
 }

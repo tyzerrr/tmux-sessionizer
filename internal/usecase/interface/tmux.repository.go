@@ -15,6 +15,7 @@ type TmuxRepository interface {
 	SwitchClient(ctx context.Context, p *params.SwitchClientParams) error
 	SwitchToNewClient(ctx context.Context, p *params.SwitchToNewClientParams) error
 	Delete(ctx context.Context, p *params.DeleteParams) error
+	Rename(ctx context.Context, p *params.RenameParams) error
 	IsInSession(ctx context.Context, p *params.IsInSessionParams) bool
 	HasSession(ctx context.Context, p *params.HasSessionParams) bool
 }
