@@ -58,15 +58,45 @@ type containerFactory func(context.Context) (interfaces.Container, error)
 
 func newCmd(newContainer containerFactory) *cli.Command {
 	return &cli.Command{
-		Name:  CommandName,
-		Usage: CommandUsage,
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			container, err := newContainer(ctx)
-			if err != nil {
-				return err
-			}
-			return runWithHandler(ctx, cmd, container)
+		Name:   CommandName,
+		Usage:  CommandUsage,
+		Action: withHandler(newContainer, interfaces.SessionHandler.NewSession),
+		Commands: []*cli.Command{
+			{
+				Name:   "list",
+				Usage:  "attach to an existing session",
+				Action: withHandler(newContainer, interfaces.SessionHandler.GrabExistingSession),
+			},
+			{
+				Name:   "delete",
+				Usage:  "delete existing sessions",
+				Action: withHandler(newContainer, interfaces.SessionHandler.DeleteSessions),
+			},
+			{
+				Name:   "rename",
+				Usage:  "rename an existing session",
+				Action: withHandler(newContainer, interfaces.SessionHandler.RenameSession),
+			},
 		},
+	}
+}
+
+// withHandler builds the container only when a command actually runs, so --help never touches tmux or the config.
+func withHandler(
+	newContainer containerFactory,
+	run func(interfaces.SessionHandler, context.Context) error,
+) cli.ActionFunc {
+	return func(ctx context.Context, cmd *cli.Command) error {
+		// Unknown subcommands reach the root action as arguments, and no command takes any.
+		if cmd.Args().Present() {
+			return ErrNoSuchCmd
+		}
+
+		container, err := newContainer(ctx)
+		if err != nil {
+			return err
+		}
+		return run(handler.NewSessionHandler(ctx, container), ctx)
 	}
 }
 
@@ -140,28 +170,4 @@ func loadConfig(
 		return nil, fmt.Errorf("failed to validate config file: %w", err)
 	}
 	return readConfig(ctx)
-}
-
-func runWithHandler(
-	ctx context.Context,
-	cmd *cli.Command,
-	container interfaces.Container,
-) error {
-	sh := handler.NewSessionHandler(ctx, container)
-	subcommands := map[string]func(context.Context) error{
-		"list":   sh.GrabExistingSession,
-		"delete": sh.DeleteSessions,
-		"rename": sh.RenameSession,
-	}
-
-	args := cmd.Args().Slice()
-	if len(args) == 0 {
-		return sh.NewSession(ctx)
-	}
-
-	subcommand, ok := subcommands[args[0]]
-	if !ok || len(args) > 1 {
-		return ErrNoSuchCmd
-	}
-	return subcommand(ctx)
 }

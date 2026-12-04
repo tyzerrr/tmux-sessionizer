@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -50,15 +52,19 @@ func newTestContainer(t *testing.T) interfaces.Container {
 	)
 }
 
-// runTestCmd drives the real command tree with a test container.
-func runTestCmd(t *testing.T, container interfaces.Container, args ...string) error {
+// runTestCmd drives the real command tree with a test container and returns what it printed.
+func runTestCmd(t *testing.T, container interfaces.Container, args ...string) (string, error) {
 	t.Helper()
 
 	cmd := newCmd(func(context.Context) (interfaces.Container, error) { return container, nil })
+	out := &bytes.Buffer{}
+	cmd.Writer = out
+	cmd.ErrWriter = io.Discard
 
 	cmdRunMu.Lock()
 	defer cmdRunMu.Unlock()
-	return cmd.Run(t.Context(), append([]string{"tmux-sessionizer"}, args...))
+	err := cmd.Run(t.Context(), append([]string{"tmux-sessionizer"}, args...))
+	return out.String(), err
 }
 
 func writeConfig(t *testing.T, content string) string {
@@ -71,7 +77,7 @@ func writeConfig(t *testing.T, content string) string {
 	return configFileAbs
 }
 
-func TestRunWithHandler_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
+func TestCmd_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -83,6 +89,14 @@ func TestRunWithHandler_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
 			args: []string{"invalid"},
 		},
 		{
+			name: "list with extra argument",
+			args: []string{"list", "unexpected"},
+		},
+		{
+			name: "delete with extra argument",
+			args: []string{"delete", "all"},
+		},
+		{
 			name: "rename with extra argument",
 			args: []string{"rename", "extra"},
 		},
@@ -92,10 +106,44 @@ func TestRunWithHandler_InvalidCommand_ReturnsErrNoSuchCmd(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := runTestCmd(t, newTestContainer(t), tt.args...)
+			_, err := runTestCmd(t, newTestContainer(t), tt.args...)
 
 			if diff := cmp.Diff(ErrNoSuchCmd, err, cmpopts.EquateErrors()); diff != "" {
-				t.Errorf("runWithHandler(%q) error mismatch (-want +got):\n%s", tt.args, diff)
+				t.Errorf("cmd.Run(%q) error mismatch (-want +got):\n%s", tt.args, diff)
+			}
+		})
+	}
+}
+
+func TestCmd_Help_ReturnsNil(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "help subcommand",
+			args: []string{"help"},
+		},
+		{
+			name: "help flag",
+			args: []string{"--help"},
+		},
+		{
+			name: "help flag on subcommand",
+			args: []string{"rename", "--help"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := runTestCmd(t, newTestContainer(t), tt.args...)
+
+			if diff := cmp.Diff(nil, err, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("cmd.Run(%q) error mismatch (-want +got):\n%s", tt.args, diff)
 			}
 		})
 	}
