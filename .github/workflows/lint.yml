@@ -12,10 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: "go.mod"
+      - uses: cachix/install-nix-action@v32
+      # The devShell pins golangci-lint through flake.lock, so CI and local runs report the same issues.
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.15
+        run: nix develop -c golangci-lint run ./...

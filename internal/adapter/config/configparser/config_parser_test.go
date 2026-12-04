@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
@@ -13,40 +14,26 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
-func setupHomeEnv() {
-	os.Setenv("HOME", "/tmp/tmuxsessionizer")
-}
-
 // parse returns the immediate subdirectories of each registered entry,
-// so rebuild the fixture tree from scratch — otherwise the results
-// would depend on leftovers in /tmp.
-func setupProjectTree(t *testing.T) {
+// so the fixture tree mixes directories with a plain file that must be ignored.
+func setupProjectTree(t *testing.T, home string) {
 	t.Helper()
 
-	if err := os.RemoveAll("/tmp/tmuxsessionizer"); err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range []string{
-		"/tmp/tmuxsessionizer/projects/app",
-		"/tmp/tmuxsessionizer/projects/tool",
-		"/tmp/tmuxsessionizer/personal/blog",
-	} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+	for _, dir := range []string{"projects/app", "projects/tool", "personal/blog"} {
+		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// plain files are not session candidates and must be ignored
-	//nolint:gosec // the fixture must live under the fixed fake HOME shared with filer_test, not t.TempDir.
-	if err := os.WriteFile("/tmp/tmuxsessionizer/projects/README.md", []byte("readme"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "projects/README.md"), []byte("readme"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
+//nolint:paralleltest // t.Setenv keeps HOME scoped to this test, which rules out t.Parallel here and in its subtests.
 func Test_ConfigParser_parse(t *testing.T) {
-	setupHomeEnv()
-	t.Parallel()
-
-	setupProjectTree(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	setupProjectTree(t, home)
 
 	type result struct {
 		Config *config.Config
@@ -66,11 +53,11 @@ func Test_ConfigParser_parse(t *testing.T) {
 			want: result{
 				Config: &config.Config{
 					Registered: []types.String{
-						types.NewString("/tmp/tmuxsessionizer/projects"),
+						types.NewString(filepath.Join(home, "projects")),
 					},
 					Projects: []types.String{
-						types.NewString("/tmp/tmuxsessionizer/projects/app"),
-						types.NewString("/tmp/tmuxsessionizer/projects/tool"),
+						types.NewString(filepath.Join(home, "projects/app")),
+						types.NewString(filepath.Join(home, "projects/tool")),
 					},
 				},
 				Err: nil,
@@ -86,13 +73,13 @@ func Test_ConfigParser_parse(t *testing.T) {
 			want: result{
 				Config: &config.Config{
 					Registered: []types.String{
-						types.NewString("/tmp/tmuxsessionizer/personal"),
-						types.NewString("/tmp/tmuxsessionizer/projects"),
+						types.NewString(filepath.Join(home, "personal")),
+						types.NewString(filepath.Join(home, "projects")),
 					},
 					Projects: []types.String{
-						types.NewString("/tmp/tmuxsessionizer/personal/blog"),
-						types.NewString("/tmp/tmuxsessionizer/projects/app"),
-						types.NewString("/tmp/tmuxsessionizer/projects/tool"),
+						types.NewString(filepath.Join(home, "personal/blog")),
+						types.NewString(filepath.Join(home, "projects/app")),
+						types.NewString(filepath.Join(home, "projects/tool")),
 					},
 				},
 				Err: nil,
@@ -107,12 +94,12 @@ func Test_ConfigParser_parse(t *testing.T) {
 			want: result{
 				Config: &config.Config{
 					Registered: []types.String{
-						types.NewString("/tmp/tmuxsessionizer/ghost"),
-						types.NewString("/tmp/tmuxsessionizer/projects"),
+						types.NewString(filepath.Join(home, "ghost")),
+						types.NewString(filepath.Join(home, "projects")),
 					},
 					Projects: []types.String{
-						types.NewString("/tmp/tmuxsessionizer/projects/app"),
-						types.NewString("/tmp/tmuxsessionizer/projects/tool"),
+						types.NewString(filepath.Join(home, "projects/app")),
+						types.NewString(filepath.Join(home, "projects/tool")),
 					},
 				},
 				Err: nil,
@@ -122,7 +109,6 @@ func Test_ConfigParser_parse(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
 			fileIORepository := infrastructure.NewFileIORepository()
 			logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 			cp := NewConfigParser(fileIORepository, config.NewEnv(logger, new(map[string]string)))
