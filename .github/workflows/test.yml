@@ -7,10 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: "go.mod"
-      - name: Gather dependencies
-        run: go mod download
-      - name: Run test 
-        run: go test -shuffle=on -race -coverprofile=coverage.txt -covermode=atomic ./...
+      - uses: cachix/install-nix-action@v32
+      # The devShell pins go through flake.lock, so CI and local runs use the same toolchain.
+      - name: Run test
+        run: nix develop -c go test -shuffle=on -race -coverprofile=coverage.txt -covermode=atomic ./...
