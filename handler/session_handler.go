@@ -1,12 +1,16 @@
 package handler
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/command"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
+	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
 	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
 	"golang.org/x/sync/errgroup"
@@ -118,4 +122,23 @@ func deleteTmuxSessions(
 		})
 	}
 	return eg.Wait()
+}
+
+func readNewSessionName(in io.Reader, out io.Writer) (types.String, error) {
+	if _, err := fmt.Fprint(out, "New session name: "); err != nil {
+		return types.String{}, fmt.Errorf("failed to write prompt: %w", err)
+	}
+
+	line, err := bufio.NewReader(in).ReadString('\n')
+	switch {
+	case err == nil:
+		return types.NewString(line), nil
+	case errors.Is(err, io.EOF) && line != "":
+		// A final line without '\n' still counts as input.
+		return types.NewString(line), nil
+	case errors.Is(err, io.EOF):
+		return types.String{}, fmt.Errorf("no new session name was entered: %w", err)
+	default:
+		return types.String{}, fmt.Errorf("failed to read new session name: %w", err)
+	}
 }
