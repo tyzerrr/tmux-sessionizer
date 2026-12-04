@@ -3,7 +3,7 @@ package interfaces
 import (
 	"context"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 type FileIORepository interface {

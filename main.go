@@ -7,7 +7,7 @@ import (
 	"os"
 	"runtime/debug"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/cmd"
+	"github.com/tyzerrr/tmux-sessionizer/cmd"
 )
 
 var version = "v0.0.0"

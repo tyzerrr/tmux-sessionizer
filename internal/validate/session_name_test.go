@@ -3,9 +3,9 @@ package validate
 import (
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
 )
 
 func TestValidateSessionName(t *testing.T) {

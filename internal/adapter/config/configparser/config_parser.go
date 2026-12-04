@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
-	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/tyzerrr/tmux-sessionizer/internal/adapter/config"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
+	interfaces "github.com/tyzerrr/tmux-sessionizer/internal/usecase/interface"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 const (

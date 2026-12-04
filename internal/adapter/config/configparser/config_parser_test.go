@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/infrastructure"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/tyzerrr/tmux-sessionizer/internal/adapter/config"
+	"github.com/tyzerrr/tmux-sessionizer/internal/infrastructure"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
 )
 
 // parse returns the immediate subdirectories of each registered entry,

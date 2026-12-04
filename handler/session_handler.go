@@ -9,12 +9,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/command"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
-	interfaces "github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/interface"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/validate"
+	"github.com/tyzerrr/tmux-sessionizer/internal/command"
+	"github.com/tyzerrr/tmux-sessionizer/internal/domain"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
+	interfaces "github.com/tyzerrr/tmux-sessionizer/internal/usecase/interface"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
+	"github.com/tyzerrr/tmux-sessionizer/internal/validate"
 	"golang.org/x/sync/errgroup"
 )
 

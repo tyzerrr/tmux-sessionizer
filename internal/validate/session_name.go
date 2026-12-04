@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
 )
 
 // tmux uses ':' and '.' as target separators (session:window.pane),

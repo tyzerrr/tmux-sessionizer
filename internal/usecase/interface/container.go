@@ -1,6 +1,6 @@
 package interfaces
 
-import "github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config"
+import "github.com/tyzerrr/tmux-sessionizer/internal/adapter/config"
 
 type Container interface {
 	Env() config.Env

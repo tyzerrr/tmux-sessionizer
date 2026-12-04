@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/adapter/config/configparser"
+	"github.com/tyzerrr/tmux-sessionizer/internal/adapter/config/configparser"
 )
 
 func ValidateConfig(configFileAbs string) error {

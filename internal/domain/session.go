@@ -1,6 +1,6 @@
 package domain
 
-import "github.com/TlexCypher/my-tmux-sessionizer/internal/types"
+import "github.com/tyzerrr/tmux-sessionizer/internal/types"
 
 type Session struct {
 	Name        types.String

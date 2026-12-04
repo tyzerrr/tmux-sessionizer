@@ -1,4 +1,4 @@
-module github.com/TlexCypher/my-tmux-sessionizer
+module github.com/tyzerrr/tmux-sessionizer
 
 go 1.25.0
 

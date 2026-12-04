@@ -3,9 +3,9 @@ package infrastructure
 import (
 	"context"
 
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/domain"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/types"
-	"github.com/TlexCypher/my-tmux-sessionizer/internal/usecase/params"
+	"github.com/tyzerrr/tmux-sessionizer/internal/domain"
+	"github.com/tyzerrr/tmux-sessionizer/internal/types"
+	"github.com/tyzerrr/tmux-sessionizer/internal/usecase/params"
 )
 
 type SessionRepository struct {
