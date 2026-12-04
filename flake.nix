@@ -32,11 +32,6 @@
             "-X main.version=${version}"
           ];
 
-          # The module path ends in my-tmux-sessionizer, but the released binary is tmux-sessionizer.
-          postInstall = ''
-            mv $out/bin/my-tmux-sessionizer $out/bin/tmux-sessionizer
-          '';
-
           nativeInstallCheckInputs = [ pkgs.versionCheckHook ];
           doInstallCheck = true;
 
